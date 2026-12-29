@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Plain http is needed for Home Assistant at home, whose address differs in every house. Hub.call refuses plain http
+     to anything but a private address; everything else in the app uses https. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

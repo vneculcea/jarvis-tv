@@ -1,0 +1,343 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jarvis TV setup</title>
+<style>
+:root { --bg:#04111b; --panel:#0a2030; --line:#1b4a63; --text:#dcf4fb; --soft:#9cc4d4; --cy:#45cdf5; --am:#ffb84d; --ok:#5fe3a1; --bad:#ff8d7e; color-scheme:dark }
+* { box-sizing:border-box }
+body { margin:0; background:radial-gradient(1200px 700px at 70% -10%, #0b3148, transparent), var(--bg); color:var(--text); font:17px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif }
+main { max-width:860px; margin:0 auto; padding:40px 20px 100px }
+h1 { font-size:38px; font-weight:300; letter-spacing:.01em; margin:0 0 8px }
+h2 { font-size:23px; font-weight:500; margin:0 0 4px }
+h2 span { color:var(--cy); margin-right:10px }
+h3 { font-size:17px; font-weight:600; margin:24px 0 8px; color:var(--cy) }
+p { margin:8px 0 } .soft { color:var(--soft) } a { color:var(--cy) }
+section { border-top:1px solid var(--line); padding:32px 0 8px; margin-top:28px }
+label { cursor:pointer }
+input[type=text], input[type=number], select { font:inherit; color:var(--text); background:#061824; border:1px solid var(--line); border-radius:6px; padding:9px 11px; width:100%; max-width:100% }
+input:focus-visible, select:focus-visible, button:focus-visible, summary:focus-visible, a:focus-visible { outline:2px solid var(--am); outline-offset:2px }
+input[type=checkbox], input[type=radio] { width:20px; height:20px; accent-color:var(--cy); flex:none; margin:3px 0 0 }
+button { font:inherit; cursor:pointer; border:1px solid var(--line); background:#0d2c40; color:var(--text); border-radius:6px; padding:8px 14px }
+button:hover { border-color:var(--cy) }
+.row { display:flex; gap:12px; flex-wrap:wrap } .row > * { flex:1 1 200px }
+.pick { display:flex; gap:10px; border:1px solid var(--line); background:var(--panel); border-radius:8px; padding:12px 14px }
+.pick:has(input:checked) { border-color:var(--cy) }
+.f { display:flex; gap:12px; align-items:flex-start; padding:13px 14px; border:1px solid var(--line); border-radius:8px; margin:8px 0; background:var(--panel) }
+.f label { flex:1; min-width:0 } .f b { font-weight:600 } .f small { display:block; color:var(--soft); font-size:15px }
+.f.off { background:transparent; border-style:dashed } .f.off b, .f.off small:not(.why) { color:#6f8b98 } .f.off label { cursor:not-allowed }
+.why { color:var(--am) !important }
+.tag { font-size:13px; border:1px solid var(--line); border-radius:4px; padding:1px 7px; color:var(--soft); white-space:nowrap; margin-left:8px; font-weight:400 }
+.i { width:34px; height:34px; padding:0; border-radius:50%; flex:none; font:italic 600 18px/1 Georgia, serif; color:var(--cy) }
+.note { border:1px solid var(--line); background:var(--panel); border-radius:8px; padding:12px 16px; margin:12px 0 }
+.full, .likely { color:var(--ok) } .maybe, .hand { color:var(--am) } .no, .err { color:var(--bad) }
+#found button { display:block; width:100%; text-align:left; margin:6px 0 } #found small { color:var(--soft) }
+.cmd { position:relative; margin:10px 0 18px } .cmd pre { margin:0; min-height:58px; background:#020a10; border:1px solid var(--line); border-radius:8px; padding:14px 90px 14px 14px; white-space:pre-wrap; overflow-wrap:anywhere; font:14px/1.5 ui-monospace, Menlo, Consolas, monospace; max-height:180px; overflow:auto }
+.cmd button { position:absolute; top:8px; right:8px }
+ol.steps { padding-left:24px } ol.steps > li { margin:18px 0 }
+dialog { max-width:620px; width:calc(100% - 32px); max-height:85vh; overflow:auto; background:#0a2030; color:var(--text); border:1px solid var(--cy); border-radius:12px; padding:24px } dialog::backdrop { background:#000a }
+dialog li { margin:6px 0 }
+.car { border:1px solid var(--line); border-radius:8px; padding:14px; margin:10px 0; background:var(--panel) }
+[hidden] { display:none !important }
+</style>
+</head>
+<body>
+<main>
+<h1>Jarvis TV setup</h1>
+<p class="soft">Answer a few questions, tick what you want, and this page writes the commands that put it on your TV. It runs only on this computer: nothing you type is sent anywhere.</p>
+<noscript><p class="err">This page needs JavaScript. Open it in Chrome, Edge, Firefox or Safari.</p></noscript>
+
+<section><h2><span>1</span>Your computer</h2>
+<div class="row" id="os">
+<label class="pick"><input type="radio" name="os" value="mac"> Mac</label>
+<label class="pick"><input type="radio" name="os" value="win"> Windows</label>
+</div></section>
+
+<section><h2><span>2</span>Your TV</h2>
+<p class="soft">On the TV, open Settings &gt; My Fire TV (or Device &amp; Software) &gt; About to see the model and software version.</p>
+<input type="text" id="q" placeholder="Type a brand or model, such as Hisense or AFTKRT" aria-label="Find your TV" autocomplete="off">
+<div id="found"></div>
+<div id="tv" class="note" hidden></div>
+<p class="soft">Not listed? <button type="button" id="otherfire">Other Fire TV</button> <button type="button" id="othergoogle">Other Google TV or Android TV</button></p>
+</section>
+
+<section><h2><span>3</span>Home Assistant</h2>
+<p class="soft">Home Assistant is free software that connects the smart things in your house. Jarvis TV works without it; the features about your own house need it.</p>
+<div class="row">
+<label class="pick"><input type="radio" name="ha" value="yes"> I have it running</label>
+<label class="pick"><input type="radio" name="ha" value="no"> I don't have it</label>
+</div>
+<p><button type="button" data-guide="ha">What is it, and how do I get it?</button></p>
+<div id="haYes" hidden>
+<label for="haUrl">Its address at home</label>
+<input type="text" id="haUrl" placeholder="http://192.168.0.10:8123" spellcheck="false" autocomplete="off">
+<p class="err" id="haErr" role="alert"></p>
+<h3>What does it already have?</h3>
+<div id="haHas"></div>
+</div></section>
+
+<section><h2><span>4</span>Pick your features</h2>
+<p class="soft">Greyed-out features are missing something. Press the <i>i</i> to see what, and how to get it.</p>
+<div id="features"></div></section>
+
+<section id="details"><h2><span>5</span>Details</h2>
+<div id="dName"><h3>Your first name</h3><input type="text" id="name" maxlength="20" placeholder="For the greeting; may be left empty" aria-label="Your first name"></div>
+<div id="dPlace"><h3>Where the TV is</h3>
+<p class="soft">In Google Maps, right-click your town and click the numbers to copy them. They are rounded to about a kilometre, and the TV sends them only to the weather services.</p>
+<input type="text" id="place" placeholder="40.71, -74.01" aria-label="Latitude and longitude" autocomplete="off"><p class="err" id="placeErr" role="alert"></p>
+<div class="row"><label class="pick"><input type="checkbox" id="metric"> Use &deg;C and km/h</label><label class="pick"><input type="checkbox" id="us"> I am in the United States</label></div></div>
+<div id="dHours"><h3>Screen hours</h3><div class="row"><label>Turns on at <select id="on"></select></label><label>Turns off at <select id="off"></select></label></div>
+<p class="soft">It turns off only after ten minutes untouched on the Jarvis screen, never during a show.</p></div>
+<div id="dHouse"><h3>The house</h3>
+<label for="facing">Which way does the front of your house face? This puts the sun on the right side.</label>
+<select id="facing"><option value="0">North</option><option value="45">North-east</option><option value="90">East</option><option value="135">South-east</option><option value="180" selected>South</option><option value="225">South-west</option><option value="270">West</option><option value="315">North-west</option></select>
+<h3>Your cars</h3><p class="soft">Up to three. There are two 3D models, an SUV and a hatchback; pick the closer one.</p><div id="cars"></div><button type="button" id="addCar">Add a car</button></div>
+<div id="dIds"><h3>Names from Home Assistant</h3>
+<p class="soft">In Home Assistant open Settings &gt; Devices &amp; services &gt; Entities, search for the thing, and copy its entity ID.</p><div id="ids"></div></div>
+<div><h3>When the stats screen appears</h3><label>After this many minutes untouched <input type="number" id="idle" min="1" max="60" value="2"></label></div>
+</section>
+
+<section><h2><span>6</span>Put it on the TV</h2>
+<div id="blocked" class="note"></div>
+<div id="install"></div></section>
+
+<section><h2><span>7</span>If something goes wrong</h2>
+<details><summary>"Connection refused", "failed to connect" or nothing happens</summary><p>Check that the TV is awake, on the same Wi-Fi as this computer, and that its address has not changed. After a restart some TVs stop listening until you turn ADB Debugging off and on again.</p></details>
+<details><summary>"Unauthorized"</summary><p>The TV is showing a question. Tick "Always allow from this computer", press Allow, and run the command again.</p></details>
+<details><summary>The HOME button still opens the old screen</summary><p>Turn off parental controls (Settings &gt; Preferences &gt; Parental Controls), then run the last command again. Some builds refuse this kind of helper altogether; then open Jarvis TV from its icon.</p></details>
+<details><summary>An app I installed is missing</summary><p>Jarvis shows every TV app. Go to its screen again, or restart the TV. New apps can be installed from the Appstore website or by voice ("find the Pluto TV app").</p></details>
+<h3>Remove everything</h3><div id="undo"></div></section>
+
+<section><h2>Credits</h2>
+<p class="soft">Taking over the HOME button, and the list of TVs, come from <a href="https://github.com/humblemuzzu/dumbtv">dumbtv</a> and its testers (MIT). To also remove ads and tracking from the TV, use dumbtv itself. A fan project, not connected to Marvel, Disney, Amazon or Google.</p></section>
+</main>
+<dialog id="dlg" aria-labelledby="dlgT"><h2 id="dlgT"></h2><div id="dlgB"></div><p><button type="button" id="dlgX">Close</button></p></dialog>
+<script>
+'use strict';
+const TVS = /*TVS*/[], APK = /*APK*/{ url: '', sha: '' }, PKG = 'io.github.vneculcea.jarvistv';
+const $ = i => document.getElementById(i), esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+const LEVEL = { full: 'Tested with Jarvis TV', likely: 'Should work', maybe: 'Might work', hand: 'Works by hand', no: 'Does not work' };
+const LEVELMORE = {
+  full: 'Every feature was made and run on this model.',
+  likely: 'Nobody has reported Jarvis TV on it yet, but dumbtv\'s testers replaced its home screen with the same method.',
+  maybe: 'Nobody has reported Jarvis TV on it yet, and dumbtv\'s report for it is only partly confirmed.',
+  hand: 'The app opens from its icon. Making the HOME button open it takes the by-hand steps in dumbtv\'s guide.',
+  no: 'The software is too old for this app, or the TV refuses the connection. A newer Fire TV stick plugged into it will work.' };
+// What Home Assistant may have: id, name, and how to get it.
+const HAS = [
+  ['thermostat', 'A thermostat', ['In Home Assistant open Settings &gt; Devices &amp; services &gt; Add integration.', 'Search for your thermostat\'s brand (Ecobee, Nest, Honeywell and most others are there) and sign in.', 'Check that Entities now lists something starting with <code>climate.</code>']],
+  ['airsensor', 'An air sensor (CO₂)', ['You need a CO₂ or air-quality sensor that Home Assistant supports, such as an Ecobee Premium, Netatmo, Airthings, Aranet or an ESPHome sensor.', 'Add it under Settings &gt; Devices &amp; services &gt; Add integration.', 'Jarvis finds it by itself.']],
+  ['lights', 'Lights or smart switches', ['Add your light brand under Settings &gt; Devices &amp; services &gt; Add integration (Hue, Kasa, Lutron, Matter and so on).', 'Check that Entities lists something starting with <code>light.</code>']],
+  ['garage', 'A garage door', ['Add your opener\'s brand under Settings &gt; Devices &amp; services &gt; Add integration. If it isn\'t there, a small tilt or contact sensor on the door does the same job.', 'Check that Entities lists something starting with <code>cover.</code>, and that "Show as" is set to Garage.']],
+  ['phone', 'Your phone (knows if you\'re home)', ['Install the free Home Assistant app on your phone and sign in.', 'Allow it to use your location, "Always".', 'In Home Assistant open Settings &gt; People, pick yourself, and choose the phone under "Track device".', 'Under Settings &gt; System &gt; General, check that the home location is right.']],
+  ['calendar', 'A calendar', ['Add Google Calendar, CalDAV (for iCloud) or Local Calendar under Settings &gt; Devices &amp; services &gt; Add integration.']],
+  ['player', 'A speaker or music player', ['Add Sonos, Spotify, Cast or your speaker\'s brand under Settings &gt; Devices &amp; services &gt; Add integration.', 'Check that Entities lists something starting with <code>media_player.</code>']],
+  ['camera', 'A camera or doorbell', ['Add Ring, Reolink, UniFi Protect, Nest or your camera\'s brand under Settings &gt; Devices &amp; services &gt; Add integration.']],
+  ['ai', 'An AI helper that reads pictures', ['Under Settings &gt; Devices &amp; services &gt; Add integration, add Anthropic, OpenAI or Google Gemini with your own API key. Each look costs you a little with that company; set a spending limit there.', 'Check that Entities lists something starting with <code>ai_task.</code>']]];
+const GUIDES = {
+  ha: ['Getting Home Assistant', 'Home Assistant is free and runs on a small computer in your house, all day. It takes about an hour to set up.', ['Get something to run it on: the ready-made <a href="https://www.home-assistant.io/green/">Home Assistant Green</a> is the easiest; a Raspberry Pi or an old PC also works.', 'Follow the <a href="https://www.home-assistant.io/installation/">installation guide</a>.', 'Open it in a browser and add your devices.', 'Give it a fixed address in your router, and use that number here (such as http://192.168.0.10:8123) rather than homeassistant.local, which many TVs cannot find.', 'Come back to this page and choose "I have it running".']],
+  fire: ['A Fire TV', 'This part takes over Amazon\'s HOME button, so it only runs on Fire TVs and Fire TV sticks with Fire OS 7 or newer.', ['On Google TV and Android TV, open Jarvis TV from its icon.', 'To make HOME open it there, follow <a href="https://github.com/humblemuzzu/dumbtv/blob/main/docs/OTHER-TVS.md#android-tv-and-google-tv">dumbtv\'s by-hand steps</a>.']],
+  homebutton: ['HOME opens Jarvis', 'This runs in the part of the app that takes over the HOME button, because only that part keeps running while you watch something else.', ['Tick "HOME opens Jarvis" at the top of the feature list.']],
+  us: ['United States only', 'Storm warnings come from the US National Weather Service, which covers only the United States.', ['If you are there, tick "I am in the United States" below.']],
+  house: ['The 3D house', 'This is drawn on the 3D house.', ['Tick "Spinning 3D house" first.']] };
+// Features: id, name, what it does, group, what it needs, more, on at first.
+const F = [
+  ['homebutton', 'HOME opens Jarvis', 'The remote\'s HOME button opens this screen instead of Amazon\'s.', 'The screen', ['fire'], 'A small helper inside the app sees Amazon\'s home screen come up and puts Jarvis in front. It cannot read what is on the screen. You can undo it below at any time.', 1],
+  ['house', 'Spinning 3D house', 'A hologram of a house with your cars, on the stats screen.', 'The screen', [], 'It is a sample house. Without it, the stats screen shows the glowing reactor. To draw your own house, edit tools/house.js in the project.', 1],
+  ['weather', 'Weather', 'Now, the next 24 hours and six days.', 'The screen', [], 'From Open-Meteo, free and without an account.', 1],
+  ['sky', 'Real sun and moon', 'Where they really are over your house, with the moon\'s shape and facts.', 'The screen', ['house'], 'Worked out on the TV from your location and the way your house faces.', 1],
+  ['warnings', 'Storm warnings', 'A banner when an official warning covers your town.', 'The screen', ['us'], 'From the US National Weather Service.', 0],
+  ['network', 'Network and memory', 'Response time, Wi-Fi and the TV\'s free memory.', 'The screen', [], 'Response time is measured every 30 seconds with a tiny request, while Jarvis is on screen.', 1],
+  ['speed', 'Internet speed test', 'Your download speed, tested about every two hours.', 'The screen', ['network'], 'Each test downloads about 10 MB, so about 100 MB in a day of use. Leave it off on a limited connection.', 0],
+  ['quick', 'Faster menus', 'Halves the animation times everywhere on the TV.', 'The TV', [], 'The same as setting three animation scales to 0.5 in Android\'s developer options.', 1],
+  ['greeting', 'Spoken greeting', '"Good evening, Alex" when the TV wakes.', 'The TV', ['homebutton'], 'Uses the TV\'s own voice, quiet from 10 PM to 7 AM and at most every three hours.', 0],
+  ['hours', 'On and off hours', 'Keeps the stats on all day, and the TV off at night.', 'The TV', ['homebutton'], 'The TV wakes itself in the morning; it needs no Wi-Fi for that. A TV that is on all day uses more electricity.', 0],
+  ['soundbar', 'Keep the soundbar awake', 'Turns a soundbar on with the TV and stops it dozing off.', 'The TV', ['homebutton'], 'For a soundbar on the HDMI port marked ARC or eARC, with HDMI-CEC on. Tested with one soundbar only.', 0],
+  ['climate', 'Inside temperature', 'Temperature, humidity and what the thermostat is doing.', 'Your house', ['ha', 'thermostat'], '', 1],
+  ['air', 'Air quality inside', 'CO₂ with a 24-hour chart, and a warning when it gets stuffy.', 'Your house', ['ha', 'airsensor'], '', 1],
+  ['garage', 'Garage door', 'Opens and closes in the hologram with the real one.', 'Your house', ['ha', 'garage'], 'It only shows the door; the TV cannot open it.', 1],
+  ['lights', 'Lit windows', 'Windows of the hologram light up with your lights.', 'Your house', ['ha', 'lights', 'house'], '', 1],
+  ['presence', 'Who\'s home', 'Shows home or away, and hides your car while you are out.', 'Your house', ['ha', 'phone'], '', 1],
+  ['calendar', 'Next event', 'The next thing on today\'s calendar.', 'Your house', ['ha', 'calendar'], 'Anyone in the room can read it.', 1],
+  ['music', 'Now playing', 'The song playing on your speakers.', 'Your house', ['ha', 'player'], '', 1],
+  ['activity', 'Door and camera activity', 'When somebody was last at the door, and leak, smoke or unlocked-door notes.', 'Your house', ['ha', 'camera'], 'Times only: camera pictures are never shown on the TV.', 1],
+  ['driveway', 'Cars move by themselves', 'Looks at your driveway camera and moves the cars in the hologram to match.', 'Your house', ['ha', 'camera', 'ai', 'house'], 'Experimental: made for one Ring camera and one driveway. A picture of the driveway goes to the AI company you chose in Home Assistant and is then deleted from Home Assistant.', 0]];
+const NEED = { ha: 'Home Assistant', fire: 'a Fire TV', homebutton: '"HOME opens Jarvis"', us: 'a tick for "I am in the United States" in step 5', house: '"Spinning 3D house"', network: '"Network and memory"' };
+for (const [id, name] of HAS) NEED[id] = name.charAt(0).toLowerCase() + name.slice(1) + ' in Home Assistant';
+GUIDES.network = ['Network and memory', 'The speed is shown in the Network panel.', ['Tick "Network and memory" first.']];
+for (const [id, name, how] of HAS) GUIDES[id] = [name, 'Home Assistant has to know about it first.', how.concat('Come back to this page and tick "' + esc(name) + '" under Home Assistant.')];
+const IDS = [['person', 'Person to follow', 'person.', 'presence', 'Empty: anyone'], ['climate', 'Thermostat', 'climate.', 'climate', 'Empty: the first one'], ['music', 'Music player', 'media_player.', 'music', 'Empty: whatever is playing'],
+  ['act1', 'First activity: a "last activity" sensor', 'sensor.', 'activity', 'sensor.front_door_last_activity'], ['act2', 'Second activity', 'sensor.', 'activity', 'sensor.driveway_last_activity'],
+  ['camera', 'Driveway camera', 'camera.', 'driveway', 'camera.driveway'], ['ai', 'AI task', 'ai_task.', 'driveway', 'ai_task.claude_ai_task'], ['motion', 'Its motion event, if it has one', 'event.', 'driveway', 'event.driveway_motion']];
+
+const KEY = 'jarvis-tv-setup';
+const S = { os: /Win/.test(navigator.platform + navigator.userAgent) ? 'win' : 'mac', tv: null, ha: '', haUrl: '', has: {}, want: {}, name: '', place: '', metric: false, us: false, on: 7, off: 23, facing: '180', cars: [{ model: 'suv', name: 'SUV', year: '', at: 'garage' }], ids: {}, idle: 2, ip: '' };
+for (const f of F) S.want[f[0]] = !!f[6];
+try { const old = JSON.parse(localStorage.getItem(KEY) || '{}'); for (const k in S) if (k in old && typeof old[k] === typeof S[k] || k === 'tv' && old.tv) S[k] = old[k] && typeof old[k] === 'object' && !Array.isArray(old[k]) && k !== 'tv' ? Object.assign(S[k], old[k]) : old[k]; } catch (e) { }
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { } };
+
+const isFire = () => !S.tv || S.tv.level !== 'hand';
+function haUrl() { // the address, or an error
+  const t = S.haUrl.trim().replace(/\/+$/, ''); if (!t) return [null, ''];
+  const m = /^(https?):\/\/([A-Za-z0-9.-]+)(:\d{1,5})?$/.exec(t);
+  if (!m) return [null, 'Copy the address from the browser, up to the number, such as http://192.168.0.10:8123'];
+  const home = /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|127\.)[\d.]+$/.test(m[2]);
+  if (m[1] === 'http' && !home) return [null, /\.local$/.test(m[2]) ? 'Many TVs cannot find ".local" names. Use the number instead, such as http://192.168.0.10:8123 (Home Assistant shows it under Settings > System > Network).' : 'Outside your home network the address must start with https://'];
+  return [t, ''];
+}
+function missing(id) {
+  const f = F.find(x => x[0] === id);
+  return f[4].filter(n => n === 'ha' ? S.ha !== 'yes' : n === 'fire' ? !isFire() : n === 'us' ? !S.us : F.some(x => x[0] === n) && !HAS.some(h => h[0] === n && f[4][0] === 'ha') ? !active(n) : S.ha !== 'yes' || !S.has[n]);
+}
+const active = id => !!S.want[id] && missing(id).length === 0;
+function place() { const m = /^\s*(-?\d{1,2}(?:\.\d+)?)\s*[, ]\s*(-?\d{1,3}(?:\.\d+)?)\s*$/.exec(S.place); return m && Math.abs(m[1]) <= 90 && Math.abs(m[2]) <= 180 ? [+(+m[1]).toFixed(2), +(+m[2]).toFixed(2)] : null; }
+const okId = (v, p) => new RegExp('^' + p.replace('.', '\\.') + '[a-z0-9_]+$').test(v || '');
+
+function config() {
+  const c = { name: S.name.trim(), f: {}, on: +S.on, off: +S.off, facing: +S.facing, metric: S.metric, us: S.us, idle: Math.min(60, Math.max(1, +S.idle || 2)) * 60, cars: [] };
+  for (const f of F) if (active(f[0])) c.f[f[0]] = true;
+  const p = place(); if (p) { c.lat = p[0]; c.lon = p[1]; }
+  const [u] = haUrl(); if (S.ha === 'yes' && u) c.ha = u;
+  if (c.f.house) c.cars = S.cars.map(k => ({ model: k.model, name: k.name.trim() || 'Car', year: k.year.trim(), at: k.at, follows: !!k.follows && !!c.f.presence, look: c.f.driveway ? (k.look || '').trim() : '' }));
+  for (const [id, , pre, feat] of IDS) if (c.f[feat] && okId(S.ids[id], pre) && !id.startsWith('act')) c[id] = S.ids[id];
+  if (c.f.activity) c.activity = ['act1', 'act2'].filter(i => okId(S.ids[i], 'sensor.')).map(i => ({ name: (S.ids[i + 'n'] || 'Last activity').slice(0, 24), id: S.ids[i] }));
+  return c;
+}
+function encode(o) { let b = ''; for (const x of new TextEncoder().encode(JSON.stringify(o))) b += String.fromCharCode(x); return btoa(b).replace(/\+/g, '-').replace(/\//g, '_'); }
+function commands() {
+  const win = S.os === 'win', ip = S.ip.trim(), at = ip + ':5555', adb = win ? '& "$HOME\\jarvis-tv\\platform-tools\\adb.exe"' : '~/jarvis-tv/platform-tools/adb';
+  const zip = 'https://dl.google.com/android/repository/platform-tools-latest-' + (win ? 'windows' : 'darwin') + '.zip';
+  const sh = a => adb + ' -s ' + at + ' ' + a, join = a => a.join(win ? '; ' : ' && ');
+  const get = win
+    ? '$ProgressPreference = "SilentlyContinue"; New-Item -ItemType Directory -Force "$HOME\\jarvis-tv" | Out-Null; Set-Location "$HOME\\jarvis-tv"; Invoke-WebRequest -UseBasicParsing "' + zip + '" -OutFile tools.zip; Expand-Archive -Force tools.zip .; Invoke-WebRequest -UseBasicParsing "' + APK.url + '" -OutFile jarvis-tv.apk; if ((Get-FileHash jarvis-tv.apk -Algorithm SHA256).Hash -eq "' + APK.sha + '") { "Ready" } else { Remove-Item jarvis-tv.apk; "The download was damaged. Run this again." }'
+    : 'mkdir -p ~/jarvis-tv && cd ~/jarvis-tv && curl -fL -o tools.zip ' + zip + ' && unzip -qo tools.zip && curl -fL -o jarvis-tv.apk ' + APK.url + ' && { echo "' + APK.sha + '  jarvis-tv.apk" | shasum -a 256 -c - && echo Ready || { rm -f jarvis-tv.apk; echo "The download was damaged. Run this again."; }; }';
+  return { get, connect: adb + ' connect ' + at,
+    install: sh('install -r ' + (win ? '"$HOME\\jarvis-tv\\jarvis-tv.apk"' : '~/jarvis-tv/jarvis-tv.apk')),
+    allow: join([sh('shell pm grant ' + PKG + ' android.permission.WRITE_SECURE_SETTINGS'), sh('shell dumpsys deviceidle whitelist +' + PKG)]),
+    extra: isFire() && !/Fire OS [78]/.test((S.tv || {}).os || '') ? sh('shell appops set ' + PKG + ' AUTO_START allow') : '',
+    start: sh('shell am start -n ' + PKG + '/tv.jarvis.home.Setup --es c ' + encode(config())),
+    undo: sh('shell am start -n ' + PKG + '/tv.jarvis.home.Setup --ez undo true'), remove: sh('uninstall ' + PKG) };
+}
+function problems() {
+  const o = [];
+  if (!S.tv) o.push('Pick your TV in step 2.'); else if (S.tv.level === 'no') o.push('This TV cannot run Jarvis TV. A newer Fire TV stick plugged into it can.');
+  if (!S.ha) o.push('Say whether you have Home Assistant in step 3.');
+  if (S.ha === 'yes' && F.some(f => f[4][0] === 'ha' && active(f[0])) && !haUrl()[0]) o.push('Enter your Home Assistant address in step 3.');
+  if (['weather', 'sky', 'warnings'].some(active) && !place()) o.push('Enter where the TV is in step 5.');
+  if (active('driveway') && !(okId(S.ids.camera, 'camera.') && okId(S.ids.ai, 'ai_task.'))) o.push('Enter the driveway camera and AI task in step 5.');
+  if (active('activity') && ['act1', 'act2'].some(i => S.ids[i] && !okId(S.ids[i], 'sensor.'))) o.push('An activity entity ID in step 5 should start with "sensor."');
+  if (active('hours') && +S.on === +S.off) o.push('Choose two different hours in step 5.');
+  return o;
+}
+
+function explain(id) {
+  const f = F.find(x => x[0] === id), gone = f[4].slice().filter(n => missing(id).includes(n));
+  $('dlgT').textContent = f[1];
+  let h = '<p>' + esc(f[2]) + '</p>' + (f[5] ? '<p>' + esc(f[5]) + '</p>' : '');
+  if (f[4].includes('ha')) h += '<p class="soft">Needs Home Assistant.</p>';
+  if (!gone.length) h += '<p class="full">You have everything it needs.</p>';
+  for (const n of gone) h += guide(n);
+  $('dlgB').innerHTML = h; $('dlg').showModal();
+}
+const guide = n => '<h3>' + esc(GUIDES[n][0]) + '</h3><p>' + esc(GUIDES[n][1]) + '</p><ol>' + GUIDES[n][2].map(x => '<li>' + x + '</li>').join('') + '</ol>';
+
+function features() {
+  let group = '', h = '';
+  for (const [id, name, what, g, needs] of F) {
+    if (g !== group) { group = g; h += '<h3>' + g + '</h3>'; }
+    const gone = missing(id), off = gone.length > 0;
+    h += '<div class="f' + (off ? ' off' : '') + '"><input type="checkbox" id="f_' + id + '" data-f="' + id + '"' + (off ? ' disabled' : '') + (!off && S.want[id] ? ' checked' : '') + '><label for="f_' + id + '"><b>' + esc(name) + '</b>'
+      + (needs.includes('ha') ? '<span class="tag">Needs Home Assistant</span>' : '') + '<small>' + esc(what) + '</small>' + (off ? '<small class="why">Missing: ' + esc(gone.map(n => NEED[n]).join(', ')) + '</small>' : '')
+      + '</label><button type="button" class="i" data-i="' + id + '" aria-label="About ' + esc(name) + '">i</button></div>';
+  }
+  const at = document.activeElement && document.activeElement.id; $('features').innerHTML = h; if (at && at.startsWith('f_') && $(at)) $(at).focus();
+}
+function tvCard() {
+  const t = S.tv; $('tv').hidden = !t; if (!t) return;
+  $('tv').innerHTML = '<b>' + esc(t.title) + '</b><br><span class="' + t.level + '"><b>' + LEVEL[t.level] + '.</b></span> ' + esc(LEVELMORE[t.level]) + (t.fw ? '<br><span class="soft">Firmware tested: ' + esc(t.fw) + '</span>' : '')
+    + (t.url ? '<br><span class="soft">Unlock steps and quirks: <a href="' + esc(t.url) + '" target="_blank" rel="noopener">dumbtv\'s report</a>' + (t.by.length ? ', thanks to ' + t.by.map(b => '<a href="https://github.com/' + esc(b) + '" target="_blank" rel="noopener">' + esc(b) + '</a>').join(', ') : '') + '</span>' : '')
+    + (t.level === 'hand' ? '<br><a href="https://github.com/humblemuzzu/dumbtv/blob/main/docs/OTHER-TVS.md#android-tv-and-google-tv" target="_blank" rel="noopener">How to make HOME open it on Google TV</a>' : '');
+}
+function cars() {
+  const at = [['garage', 'In the garage'], ['left', 'Driveway, left'], ['right', 'Driveway, right'], ['street', 'On the street']];
+  $('cars').innerHTML = S.cars.map((c, i) => '<div class="car"><div class="row"><label>Model <select data-c="' + i + '" data-k="model"><option value="suv"' + (c.model === 'suv' ? ' selected' : '') + '>SUV</option><option value="hatch"' + (c.model === 'hatch' ? ' selected' : '') + '>Hatchback</option></select></label>'
+    + '<label>Name <input type="text" maxlength="16" data-c="' + i + '" data-k="name" value="' + esc(c.name) + '"></label><label>Year <input type="text" maxlength="6" data-c="' + i + '" data-k="year" value="' + esc(c.year) + '"></label>'
+    + '<label>Usually parked <select data-c="' + i + '" data-k="at">' + at.map(a => '<option value="' + a[0] + '"' + (c.at === a[0] ? ' selected' : '') + '>' + a[1] + '</option>').join('') + '</select></label></div>'
+    + (active('presence') ? '<p><label><input type="checkbox" data-c="' + i + '" data-k="follows"' + (c.follows ? ' checked' : '') + '> Gone when I am out</label></p>' : '')
+    + (active('driveway') ? '<p><label>What it looks like, for the camera <input type="text" maxlength="80" data-c="' + i + '" data-k="look" placeholder="a blue 2021 hatchback" value="' + esc(c.look || '') + '"></label></p>' : '')
+    + '<button type="button" data-del="' + i + '">Remove</button></div>').join('');
+  $('addCar').hidden = S.cars.length >= 3;
+}
+function ids() {
+  const l = IDS.filter(x => active(x[3]));
+  $('dIds').hidden = !l.length;
+  $('ids').innerHTML = l.map(([id, name, , , hint]) => '<p><label>' + esc(name) + '<input type="text" data-id="' + id + '" placeholder="' + esc(hint) + '" value="' + esc(S.ids[id] || '') + '" spellcheck="false" autocomplete="off"></label>'
+    + (id.startsWith('act') ? '<label>What to call it<input type="text" maxlength="24" data-id="' + id + 'n" placeholder="Front door" value="' + esc(S.ids[id + 'n'] || '') + '"></label>' : '') + '</p>').join('');
+}
+const box = (t, id) => '<div class="cmd"><pre id="' + id + '">' + esc(t) + '</pre><button type="button" data-copy="' + id + '">Copy</button></div>';
+function output() {
+  const bad = problems(); $('blocked').hidden = !bad.length; $('install').hidden = !!bad.length;
+  $('blocked').innerHTML = '<b>Almost there</b><ul>' + bad.map(b => '<li>' + esc(b) + '</li>').join('') + '</ul>';
+  const ipOk = /^(\d{1,3}\.){3}\d{1,3}$/.test(S.ip.trim()) && S.ip.trim().split('.').every(n => +n < 256), c = commands(), t = S.tv || {};
+  const uses = F.some(f => f[4][0] === 'ha' && active(f[0]));
+  if (!$('ip')) $('install').innerHTML = '<ol class="steps"><li><b>Let the TV accept commands.</b> <span id="menu"></span></li><li><b>Find the TV\'s address.</b> <span id="where"></span><br><input type="text" id="ip" placeholder="192.168.0.20" aria-label="The TV\'s address" autocomplete="off"></li><li id="cmds"></li></ol>', $('ip').value = S.ip;
+  $('menu').textContent = t.menu || ''; $('where').textContent = t.ip || '';
+  $('cmds').hidden = !ipOk; if (!ipOk) { $('undo').innerHTML = '<p class="soft">Enter the TV\'s address in step 6 to get these commands.</p>'; return; }
+  $('cmds').innerHTML = '<b>Open ' + (S.os === 'win' ? 'PowerShell</b> (press Start, type PowerShell, press Enter)' : 'Terminal</b> (press Command-Space, type Terminal, press Return)') + ' and paste these one at a time.'
+    + '<h3>Get the tools and the app</h3><p class="soft">Google\'s own Android tools, and this app from its GitHub page. It should end with "Ready".</p>' + box(c.get, 'c1')
+    + '<h3>Connect</h3><p class="soft">Look at the TV: tick "Always allow from this computer" and press Allow. Run it again if it said "failed to authenticate".</p>' + box(c.connect, 'c2')
+    + '<h3>Install</h3><p class="soft">It should say "Success".</p>' + box(c.install, 'c3')
+    + '<h3>Allow it to change the settings you chose</h3>' + box(c.allow, 'c4')
+    + (c.extra ? '<p class="soft">Some TCL sets also need this one. "Unknown operation" here is harmless.</p>' + box(c.extra, 'c8') : '')
+    + '<h3>Send your choices and start</h3><p class="soft">Changed your mind later? Change this page and run only this command again.</p>' + box(c.start, 'c5')
+    + (uses ? '<h3>Link Home Assistant</h3><p>Leave the TV alone until the stats screen appears. It shows an address: open it on your phone, sign in to Home Assistant, and you are linked. The address works for 45 minutes; run the last command again for a new one. To cut the TV off later, open your profile in Home Assistant &gt; Security and delete its refresh token.</p>' : '')
+    + '<h3>Close the door behind you</h3><p>When all is well, turn ADB Debugging off again on the TV. Jarvis keeps working.</p>';
+  $('undo').innerHTML = '<p class="soft">Turn ADB Debugging on again and connect first. The first command gives back the HOME button and the settings; run the second when the TV says so.</p>' + box(c.undo, 'c6') + box(c.remove, 'c7');
+}
+function rest() {
+  save(); $('haYes').hidden = S.ha !== 'yes'; $('haErr').textContent = haUrl()[1];
+  $('dHours').hidden = !active('hours'); $('dHouse').hidden = !active('house');
+  $('placeErr').textContent = S.place && !place() ? 'It should be two numbers, such as 40.71, -74.01' : '';
+  output();
+}
+function all() { features(); tvCard(); cars(); ids(); rest(); }
+
+const pickTv = t => { S.tv = t; $('q').value = ''; $('found').innerHTML = ''; all(); };
+const GEN = 'Settings > My Fire TV (or Device & Software) > About > press the TV\'s name 7 times, then back > Developer Options > ADB Debugging: ON';
+$('otherfire').onclick = () => pickTv({ title: 'Another Fire TV', level: 'maybe', fw: '', by: [], url: '', menu: GEN, ip: 'Settings > My Fire TV (or Device & Software) > About > Network' });
+$('othergoogle').onclick = () => pickTv({ title: 'Another Google TV or Android TV', level: 'hand', fw: '', by: [], url: '', menu: 'Settings > System (or Device Preferences) > About > press Build 7 times, then back > Developer options > USB debugging: ON', ip: 'Settings > Network & Internet > your network' });
+$('q').oninput = () => {
+  const w = $('q').value.toLowerCase().split(/\s+/).filter(Boolean), hit = w.length ? TVS.filter(t => w.every(x => (t.title + ' ' + t.models + ' ' + t.fw).toLowerCase().includes(x))) : [];
+  $('found').innerHTML = hit.slice(0, 12).map(t => '<button type="button" data-tv="' + TVS.indexOf(t) + '">' + esc(t.title) + '<br><small><span class="' + t.level + '">' + LEVEL[t.level] + '</span> &middot; ' + esc(t.os) + '</small></button>').join('') + (w.length && !hit.length ? '<p class="soft">Not in the list yet.</p>' : '') + (hit.length > 12 ? '<p class="soft">' + (hit.length - 12) + ' more. Keep typing.</p>' : '');
+};
+document.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
+  if (d.tv) pickTv(TVS[+d.tv]); else if (d.i) explain(d.i);
+  else if (d.guide) { $('dlgT').textContent = GUIDES[d.guide][0]; $('dlgB').innerHTML = guide(d.guide).replace(/^<h3>.*?<\/h3>/, ''); $('dlg').showModal(); }
+  else if (d.del) { S.cars.splice(+d.del, 1); cars(); rest(); }
+  else if (d.copy) { const p = $(d.copy), done = () => { b.textContent = 'Copied'; setTimeout(() => b.textContent = 'Copy', 1500); }, sel = () => { getSelection().selectAllChildren(p); if (document.execCommand('copy')) done(); };
+    if (navigator.clipboard) navigator.clipboard.writeText(p.textContent).then(done, sel); else sel(); }
+});
+$('dlgX').onclick = () => $('dlg').close();
+$('addCar').onclick = () => { S.cars.push({ model: 'hatch', name: 'Hatchback', year: '', at: 'left' }); cars(); rest(); };
+document.addEventListener('input', e => {
+  const t = e.target, d = t.dataset;
+  if (t.name === 'os') { S.os = t.value; rest(); } else if (t.name === 'ha') { S.ha = t.value; all(); }
+  else if (d.f) { S.want[d.f] = t.checked; features(); cars(); ids(); rest(); }
+  else if (d.has) { S.has[d.has] = t.checked; features(); cars(); ids(); rest(); }
+  else if (d.c) { S.cars[+d.c][d.k] = t.type === 'checkbox' ? t.checked : t.value; rest(); }
+  else if (d.id) { S.ids[d.id] = t.value.trim(); if (d.id.endsWith('n')) S.ids[d.id] = t.value; rest(); }
+  else if (t.id === 'us') { S.us = t.checked; features(); rest(); }
+  else if (['haUrl', 'name', 'place', 'metric', 'on', 'off', 'facing', 'idle', 'ip'].includes(t.id)) { S[t.id] = t.type === 'checkbox' ? t.checked : t.type === 'number' || t.id === 'on' || t.id === 'off' ? +t.value : t.value; rest(); }
+});
+const hour = h => (h % 12 || 12) + (h < 12 ? ' AM' : ' PM');
+for (const k of ['on', 'off']) $(k).innerHTML = [...Array(24).keys()].map(h => '<option value="' + h + '">' + hour(h) + '</option>').join('');
+$('haHas').innerHTML = HAS.map(([id, name]) => '<div class="f"><input type="checkbox" id="h_' + id + '" data-has="' + id + '"' + (S.has[id] ? ' checked' : '') + '><label for="h_' + id + '">' + esc(name) + '</label><button type="button" class="i" data-guide="' + id + '" aria-label="How to add: ' + esc(name) + '">i</button></div>').join('');
+for (const k of ['haUrl', 'name', 'place', 'on', 'off', 'facing', 'idle']) $(k).value = S[k];
+$('metric').checked = S.metric; $('us').checked = S.us;
+for (const n of ['os', 'ha']) { const r = document.querySelector('input[name=' + n + '][value="' + S[n] + '"]'); if (r) r.checked = true; }
+all();
+</script>
+</body>
+</html>

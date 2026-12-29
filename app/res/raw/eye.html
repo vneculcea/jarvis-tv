@@ -1,0 +1,60 @@
+<!doctype html><meta charset="utf-8"><body style="margin:0;background:#04121c;overflow:hidden"><video id="v" muted autoplay playsinline style="width:100vw;height:100vh;object-fit:cover"></video><script>
+// One look at the driveway: a frame of live video, cropped, shown to the AI Task entity of Home Assistant that the owner chose, then deleted there.
+async function look(token, cam, ai, cars, crop) {
+  const wait = ms => new Promise(r => setTimeout(r, ms)), v = document.getElementById('v');
+  let ws, pc, img, n = 1, step = 'connect'; const calls = {};
+  const call = (m, on) => new Promise((ok, no) => { const id = n++; calls[id] = { ok, no, on }; ws.send(JSON.stringify({ id, ...m })); });
+  try {
+    await new Promise((ok, no) => {
+      ws = new WebSocket(location.protocol.replace('http', 'ws') + '//' + location.host + '/api/websocket');
+      ws.onerror = () => no(Error('socket')); ws.onclose = () => no(Error('closed'));
+      ws.onmessage = e => { const m = JSON.parse(e.data);
+        if (m.type === 'auth_required') ws.send(JSON.stringify({ type: 'auth', access_token: token }));
+        else if (m.type === 'auth_ok') ok(); else if (m.type === 'auth_invalid') no(Error('auth'));
+        else if (m.type === 'result') m.success ? calls[m.id].ok(m.result) : calls[m.id].no(Error(m.error.message));
+        else if (m.type === 'event' && calls[m.id].on) calls[m.id].on(m.event); };
+    });
+    step = 'video';
+    const cfg = await call({ type: 'camera/webrtc/get_client_config', entity_id: cam });
+    pc = new RTCPeerConnection(cfg.configuration); if (cfg.dataChannel) pc.createDataChannel(cfg.dataChannel);
+    pc.addTransceiver('audio', { direction: 'recvonly' }); pc.addTransceiver('video', { direction: 'recvonly' });
+    const ms = new MediaStream(); v.srcObject = ms;
+    pc.ontrack = e => { if (e.track.kind === 'video') { ms.addTrack(e.track); v.play().catch(() => {}); } };
+    let sid, q = []; const give = c => call({ type: 'camera/webrtc/candidate', entity_id: cam, session_id: sid, candidate: c }).catch(() => {});
+    pc.onicecandidate = e => { if (!e.candidate || !e.candidate.candidate) return; const c = e.candidate.toJSON(); sid ? give(c) : q.push(c); };
+    const o = await pc.createOffer(); await pc.setLocalDescription(o); let bad;
+    await call({ type: 'camera/webrtc/offer', entity_id: cam, offer: o.sdp }, m => {
+      if (m.type === 'session') { sid = m.session_id; q.splice(0).forEach(give); }
+      else if (m.type === 'answer') pc.setRemoteDescription({ type: 'answer', sdp: m.answer }).catch(e => bad = e.message);
+      else if (m.type === 'candidate') pc.addIceCandidate(typeof m.candidate === 'string' ? { candidate: m.candidate, sdpMid: '0' } : m.candidate).catch(() => {});
+      else if (m.type === 'error') bad = m.message; });
+    for (let i = 0; i < 80 && !v.videoWidth && !bad; i++) await wait(250);
+    if (!v.videoWidth) throw Error(bad || 'no picture, ' + pc.connectionState);
+    await wait(3500); step = 'picture';
+    const W = v.videoWidth, H = v.videoHeight, c = document.createElement('canvas');
+    const [l, t, w, h] = crop.length === 4 && crop.every(n => n >= 0 && n <= 1) && crop[2] && crop[3] ? crop : [0, 0, 1, 1];
+    c.width = 900; c.height = Math.round(900 * h * H / (w * W));
+    const x = c.getContext('2d'); x.drawImage(v, l * W, t * H, w * W, h * H, 0, 0, c.width, c.height);
+    const px = x.getImageData(0, 0, c.width, c.height).data; let light = 0; for (let i = 0; i < px.length; i += 400) light += px[i + 1];
+    if (light / (px.length / 400) < 4) throw Error('black frame');
+    const b = await new Promise(r => c.toBlob(r, 'image/jpeg', .85)); pc.close(); pc = null; v.srcObject = null;
+    step = 'send';
+    const f = new FormData(); f.append('file', b, 'driveway.jpg');
+    const up = await fetch('/api/image/upload', { method: 'POST', body: f, headers: { Authorization: 'Bearer ' + token } });
+    if (!up.ok) throw Error('upload ' + up.status); img = (await up.json()).id;
+    step = 'ask';
+    const at = n => ({ description: n + ': where it is', required: true, selector: { select: { options: ['absent', 'left', 'right'] } } });
+    const end = n => ({ description: 'Which end of the ' + n + ' is toward the camera; rear if absent', required: true, selector: { select: { options: ['front', 'rear'] } } });
+    const structure = {}; cars.forEach((n, i) => { structure['car' + i] = at(n); structure['car' + i + '_end'] = end(n); });
+    const r = await call({ type: 'call_service', domain: 'ai_task', service: 'generate_data', return_response: true, service_data: { task_name: 'driveway cars', entity_id: ai,
+      instructions: 'This is a home driveway seen from the house, looking out toward the street. Say which of these cars are parked on the driveway and on which half of it as seen in the picture: ' + cars.join('; ') + '. Any other vehicle does not count. If unsure that a car is one of these, say absent.',
+      attachments: [{ media_content_id: 'media-source://image_upload/' + img, media_content_type: 'image/jpeg' }], structure } });
+    tv.saw(JSON.stringify(r.response.data));
+  } catch (e) { tv.failed(step + ': ' + (e && e.message)); }
+  finally {
+    if (pc) pc.close();
+    if (img) await Promise.race([call({ type: 'image/delete', image_id: img }).catch(e => tv.failed('delete: ' + e.message)), wait(5000)]);
+    if (ws) { ws.onclose = null; ws.close(); } tv.done();
+  }
+}
+</script>

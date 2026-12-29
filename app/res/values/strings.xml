@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Jarvis TV</string>
+    <string name="guard_label">Jarvis home button</string>
+    <string name="guard_description">Sends the HOME button to the Jarvis home screen instead of the TV\'s own. It reads no screen content.</string>
+    <string name="input_failed">Could not open input</string>
+    <string name="input_no_signal">No signal</string>
+    <style name="Home" parent="android:Theme.DeviceDefault.NoActionBar.Fullscreen">
+        <item name="android:windowBackground">@color/bg</item>
+        <item name="android:colorBackground">@color/bg</item>
+        <item name="android:windowContentOverlay">@null</item>
+    </style>
+    <color name="bg">#FF01060D</color>
+</resources>
